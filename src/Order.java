@@ -46,6 +46,7 @@ public class Order
     private final boolean rush;
     private boolean kitchenStarted;
     private OrderStatus status;
+    private int skipCount;
 
     /**
      * Creates a new order.
@@ -85,6 +86,7 @@ public class Order
         this.rush = rush;
         this.kitchenStarted = false;
         this.status = OrderStatus.WAITING;
+        this.skipCount = 0;
     }
 
 
@@ -310,6 +312,36 @@ public class Order
                 "Order " + orderId + " has already started cooking");
         }
         kitchenStarted = true;
+    }
+
+
+    /**
+     * Gets how many times a smaller order was served ahead of this one.
+     *
+     * @return the number of times this order was skipped
+     */
+    public int getSkipCount()
+    {
+        return skipCount;
+    }
+
+
+    /**
+     * Records that a smaller order was served ahead of this one. Only
+     * OrderQueue calls this.
+     *
+     * @throws IllegalStateException
+     *             if the order was started, served, or cancelled
+     */
+    void markSkipped()
+    {
+        requireWaiting();
+        if (kitchenStarted)
+        {
+            throw new IllegalStateException(
+                "An order that is cooking cannot be skipped");
+        }
+        skipCount++;
     }
 
 

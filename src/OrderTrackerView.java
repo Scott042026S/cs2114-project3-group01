@@ -77,6 +77,10 @@ public class OrderTrackerView
                     break;
 
                 case "6":
+                    controller.handleShowLine();
+                    break;
+
+                case "7":
                     System.out.println("Exiting Order Tracker...");
                     running = false;
                     break;
@@ -101,7 +105,8 @@ public class OrderTrackerView
         System.out.println("3. Start Cooking");
         System.out.println("4. Cancel Last Order");
         System.out.println("5. End Shift (show stats)");
-        System.out.println("6. Exit");
+        System.out.println("6. Show Line");
+        System.out.println("7. Exit");
         System.out.println("------------------------------");
     }
 

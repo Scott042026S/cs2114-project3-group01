@@ -2,6 +2,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -13,27 +14,56 @@ import java.util.Map;
  * served is the one being cooked, then the oldest rush order, then the oldest
  * normal order.
  * <p>
+ * Small orders first (stretch goal): when the queue is created with a Menu, a
+ * much smaller order (at most half the prep time) right behind the front of its
+ * line is served first. Each order can be skipped at most MAX_SKIPS times, so a
+ * large order never waits forever, and an order that is cooking is never
+ * skipped. Rush orders are still always served before normal orders. Without a
+ * Menu, the queue is plain first-in, first-out.
+ * <p>
  * The method names from the system diagram (addOrder, serveNext, getNextOrder,
  * getWaitingCount, getQueue) and from the written spec (enqueue, dequeue, peek,
  * size, getOrdersInServeOrder) both work.
  *
  * @author Archer Kim
- * @version 11/16/2026
+ * @version 11/29/2026
  */
 public class OrderQueue
 {
 
+    /** Most times one order can have a smaller order served ahead of it. */
+    public static final int MAX_SKIPS = 2;
+
+    /** A small order's prep time times this must be at most the front's. */
+    public static final int SMALL_ORDER_FACTOR = 2;
+
     private final Deque<Order> rushOrders;
     private final Deque<Order> normalOrders;
+    private final Menu menu;
     private int nextOrderId;
 
     /**
-     * Creates an empty queue.
+     * Creates an empty first-in, first-out queue.
      */
     public OrderQueue()
     {
+        this(null);
+    }
+
+
+    /**
+     * Creates an empty queue. With a menu, small orders can be served ahead of
+     * much larger ones.
+     *
+     * @param menu
+     *            the menu used to compare prep times, or null for plain
+     *            first-in, first-out
+     */
+    public OrderQueue(Menu menu)
+    {
         rushOrders = new ArrayDeque<Order>();
         normalOrders = new ArrayDeque<Order>();
+        this.menu = menu;
         nextOrderId = 1;
     }
 
@@ -143,6 +173,7 @@ public class OrderQueue
         {
             throw new IllegalStateException("No orders to serve");
         }
+        moveSmallOrderToFront(source);
         Order order = source.pollFirst();
         order.markServed();
         return order;
@@ -160,6 +191,11 @@ public class OrderQueue
         if (source == null)
         {
             return null;
+        }
+        Order small = smallOrderBehindFront(source);
+        if (small != null)
+        {
+            return small;
         }
         return source.peekFirst();
     }
@@ -205,6 +241,8 @@ public class OrderQueue
         {
             throw new IllegalStateException("That order is already cooking");
         }
+        // the order being cooked must sit at the front of its deque
+        moveSmallOrderToFront(dequeHoldingNext());
         next.markKitchenStarted();
         return next;
     }
@@ -225,7 +263,7 @@ public class OrderQueue
         {
             throw new IllegalStateException("No orders to cancel");
         }
-        Order newest = source.peekLast();
+        Order newest = newestIn(source);
         if (newest.isKitchenStarted())
         {
             throw new IllegalStateException(
@@ -278,8 +316,8 @@ public class OrderQueue
             started = first;
             result.add(started);
         }
-        addAllExcept(result, rushOrders, started);
-        addAllExcept(result, normalOrders, started);
+        addInServeOrder(result, rushOrders, started);
+        addInServeOrder(result, normalOrders, started);
         return Collections.unmodifiableList(result);
     }
 
@@ -400,8 +438,8 @@ public class OrderQueue
      */
     private Deque<Order> dequeHoldingNewest()
     {
-        Order lastRush = rushOrders.peekLast();
-        Order lastNormal = normalOrders.peekLast();
+        Order lastRush = newestIn(rushOrders);
+        Order lastNormal = newestIn(normalOrders);
         if (lastRush == null && lastNormal == null)
         {
             return null;
@@ -419,6 +457,29 @@ public class OrderQueue
             return rushOrders;
         }
         return normalOrders;
+    }
+
+
+    /**
+     * Finds the newest order in a deque. Orders are in ID order from front to
+     * back, except that a small order that started cooking ahead of a larger
+     * one sits in front of it. Every later order is newer than both, so the
+     * newest is always at the back or, in that one case, the front. If it is
+     * at the front, it is cooking, so cancelLast refuses it.
+     *
+     * @param orders
+     *            the deque
+     * @return the newest order, or null if the deque is empty
+     */
+    private static Order newestIn(Deque<Order> orders)
+    {
+        Order first = orders.peekFirst();
+        Order last = orders.peekLast();
+        if (first != null && first.getOrderId() > last.getOrderId())
+        {
+            return first;
+        }
+        return last;
     }
 
 
@@ -468,7 +529,92 @@ public class OrderQueue
 
 
     /**
-     * Adds every order in a deque to a list, except one.
+     * Gets the order right behind the front of a deque if it is small enough
+     * to be served first.
+     *
+     * @param orders
+     *            the deque to check
+     * @return the small order, or null if the front is served next
+     */
+    private Order smallOrderBehindFront(Deque<Order> orders)
+    {
+        if (menu == null || orders.size() < 2)
+        {
+            return null;
+        }
+        Iterator<Order> it = orders.iterator();
+        Order front = it.next();
+        Order second = it.next();
+        if (canSkip(front, front.getSkipCount(), second))
+        {
+            return second;
+        }
+        return null;
+    }
+
+
+    /**
+     * If a small order is about to go ahead of the front order, swaps the two
+     * and counts the skip. Uses only deque operations at the front.
+     *
+     * @param orders
+     *            the deque holding the next order
+     */
+    private void moveSmallOrderToFront(Deque<Order> orders)
+    {
+        Order small = smallOrderBehindFront(orders);
+        if (small == null)
+        {
+            return;
+        }
+        Order front = orders.pollFirst();
+        orders.pollFirst(); // the small order
+        front.markSkipped();
+        orders.offerFirst(front);
+        orders.offerFirst(small);
+    }
+
+
+    /**
+     * Checks if a small order may be served ahead of the front order.
+     *
+     * @param front
+     *            the order at the front of the line
+     * @param skipsSoFar
+     *            how many times the front order was already skipped
+     * @param candidate
+     *            the order right behind it
+     * @return true if the candidate goes first
+     */
+    private boolean canSkip(Order front, int skipsSoFar, Order candidate)
+    {
+        return !front.isKitchenStarted() && skipsSoFar < MAX_SKIPS
+            && prepMinutes(candidate) * SMALL_ORDER_FACTOR <= prepMinutes(front);
+    }
+
+
+    /**
+     * Adds up an order's prep time from the menu.
+     *
+     * @param order
+     *            the order
+     * @return quantity times prep time, summed over every dish
+     */
+    private int prepMinutes(Order order)
+    {
+        long total = 0;
+        for (Map.Entry<String, Integer> item : order.getItems().entrySet())
+        {
+            total += (long)item.getValue() * menu.getPrepTime(item.getKey());
+        }
+        return (int)Math.min(total, Integer.MAX_VALUE);
+    }
+
+
+    /**
+     * Adds a deque's orders to a list in the order they will be served,
+     * leaving one order out. Plays the small-orders-first rule forward on a
+     * copy so the real deque and skip counts are not changed.
      *
      * @param result
      *            the list to add to
@@ -477,15 +623,34 @@ public class OrderQueue
      * @param skip
      *            the order to leave out, or null
      */
-    private static
-        void
-        addAllExcept(List<Order> result, Deque<Order> orders, Order skip)
+    private void addInServeOrder(
+        List<Order> result,
+        Deque<Order> orders,
+        Order skip)
     {
+        List<Order> line = new ArrayList<Order>();
+        List<Integer> skips = new ArrayList<Integer>();
         for (Order order : orders)
         {
             if (order != skip)
             {
-                result.add(order);
+                line.add(order);
+                skips.add(order.getSkipCount());
+            }
+        }
+        while (!line.isEmpty())
+        {
+            if (menu != null && line.size() >= 2
+                && canSkip(line.get(0), skips.get(0), line.get(1)))
+            {
+                result.add(line.remove(1));
+                skips.remove(1);
+                skips.set(0, skips.get(0) + 1);
+            }
+            else
+            {
+                result.add(line.remove(0));
+                skips.remove(0);
             }
         }
     }

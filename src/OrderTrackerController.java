@@ -302,6 +302,43 @@ public class OrderTrackerController
 
 
     /**
+     * Shows every waiting order in the order it will be served, with its
+     * estimated wait and how many times it was skipped for a smaller order.
+     */
+    public void handleShowLine()
+    {
+        List<Order> line = queue.getOrdersInServeOrder();
+        if (line.isEmpty())
+        {
+            display.showMessage("No orders waiting");
+            return;
+        }
+        StringBuilder text = new StringBuilder("Line, in serve order:");
+        for (int i = 0; i < line.size(); i++)
+        {
+            Order order = line.get(i);
+            text.append("\n").append(i + 1).append(". ")
+                .append(describe(order));
+            if (order.isKitchenStarted())
+            {
+                text.append(" (cooking)");
+            }
+            if (order.getSkipCount() > 0)
+            {
+                int skips = order.getSkipCount();
+                text.append(" (let ").append(skips)
+                    .append(skips == 1 ? " smaller order" : " smaller orders")
+                    .append(" go first)");
+            }
+            text.append(" - ready in about ")
+                .append(estimator.estimateWaitTime(order, line))
+                .append(" min");
+        }
+        display.showMessage(text.toString());
+    }
+
+
+    /**
      * Sends the next order (with its estimated wait) and the waiting count to
      * the display.
      */

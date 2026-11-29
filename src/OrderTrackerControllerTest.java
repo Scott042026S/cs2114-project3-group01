@@ -7,7 +7,7 @@ import java.util.List;
  * every message and update so the tests can check them.
  *
  * @author Scott Post
- * @version Nov 15, 2026
+ * @version Nov 29, 2026
  */
 public class OrderTrackerControllerTest
     extends student.TestCase
@@ -356,5 +356,46 @@ public class OrderTrackerControllerTest
         List<String> lines = controller.getMenuLines();
         assertEquals(menu.getDishNames().size(), lines.size());
         assertTrue(lines.get(0).startsWith("1. "));
+    }
+
+
+    // ----- handleShowLine
+
+
+    /**
+     * An empty line shows a message.
+     */
+    public void testShowLineEmpty()
+    {
+        controller.handleShowLine();
+        assertEquals("No orders waiting", display.lastMessage());
+    }
+
+
+    /**
+     * The line lists every order in serve order, with waits and skips. Uses a
+     * queue with the menu so small orders go first.
+     */
+    public void testShowLineSmallOrdersFirst()
+    {
+        queue = new OrderQueue(menu);
+        controller = new OrderTrackerController(
+            queue,
+            menu,
+            new WaitTimeEstimator(queue, menu),
+            stats,
+            display);
+        add("1", "1", "5", OrderMode.NORMAL); // 5 burgers, 40 min
+        add("2", "2", "1", OrderMode.NORMAL); // 1 fries, 4 min
+        controller.handleServeNext(); // fries go first
+        add("3", "2", "1", OrderMode.NORMAL); // 1 more fries
+        controller.handleShowLine();
+        String[] lines = display.lastMessage().split("\\n");
+        assertEquals(3, lines.length);
+        assertTrue(lines[1].startsWith("1. order #3 (table 3)"));
+        assertTrue(lines[1].contains("ready in about 4 min"));
+        assertTrue(lines[2].startsWith("2. order #1 (table 1)"));
+        assertTrue(lines[2].contains("let 1 smaller order go first"));
+        assertTrue(lines[2].contains("ready in about 44 min"));
     }
 }
