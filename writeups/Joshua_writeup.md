@@ -1,18 +1,18 @@
-What changed from the spec and why?
+### What changed from the spec and why?
 For our original spec, we were able to reach the majority of our MVP and stretch goals; however, the execution for both looked a little different. 
 At some point, we were discussing how exactly to go about having a normal and a rush line for maximum efficiency, and we settled on two different deques for efficiency.
 Another example is our WaitTimeEstimator. At first, we were just considering the waitTime for a single dish; however, the possibility grew of a waitTime for the entire deque, which we were able to add at the end.
 
-What does separation of concerns mean to me now?
+### What does separation of concerns mean to me now?
 I originally thought separation of concerns meant deciding which parts were essential to the program. 
 After this project, I see it as deciding which responsibilities are essential to each class. For example, the view needs to display the queue’s wait time, while the estimator owns the rules for calculating it.
 Being able to highlight what's a requirement and what's not allows for a more focused workflow that we used to complete the project.
 
-Where did keeping the model and view apart pay off?
+### Where did keeping the model and view apart pay off?
 It paid off most when writing tests. In OrderQueueTest, I could check whether a rush order would be served before a waiting normal order without launching the console or entering menu choices.
 The same idea helped with the wait-time feature. A fake display could capture the number the controller sent, so I could check that viewing the queue preserved the total and serving an order reduced it.
 
-What did adding your feature reveal about your design?
+### What did adding your feature reveal about your design?
 Adding wait-time estimation showed me that the design made the calculation easy to extend. The estimator already knew how to calculate prep time for one order, so estimating the whole queue meant adding those existing results together. 
 Passing that total to the screen required changes across several classes because the display method accepted each value as a separate argument. 
 If I drew the design again, I would show one status object carrying the next order, order count, and total estimate from the controller to the view.
