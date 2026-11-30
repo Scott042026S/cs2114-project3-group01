@@ -116,6 +116,22 @@ public class WaitTimeEstimator {
         return -1;
     }
 
+    /**
+     * Estimates the time to finish all orders still in the live queue.
+     * @return total prep minutes, or zero for an empty queue
+     * @throws IllegalStateException if this estimator has no live queue
+     */
+    public int estimateQueueWaitTime() {
+        if (queue == null) {
+            throw new IllegalStateException("A live queue is required");
+        }
+        long total = 0;
+        for (Order order : queue.getOrdersInServeOrder()) {
+            total += estimatePrepTime(order);
+        }
+        return (int)Math.min(total, Integer.MAX_VALUE);
+    }
+
     private static String normalize(String dish) {
         return dish == null ? "" : dish.trim().toLowerCase(Locale.ROOT);
     }
